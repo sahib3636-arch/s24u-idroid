@@ -27,6 +27,11 @@
     <string name="firmware_copy_start">Copy</string>
     <string name="firmware_copy_failed">The copy failed. Make sure the original iDroid has iOS downloaded and root access is working.</string>
     <string name="firmware_copy_failed_shizuku">The copy failed. Check that: 1) The original iDroid has iOS downloaded. 2) Shizuku is running (open Shizuku and tap Start). 3) You granted permission to this app in Shizuku authorization list.</string>
+    <string name="firmware_import_storage">Import from storage</string>
+    <string name="firmware_import_detail">Select the iDroid firmware folder from your device storage. This folder must contain root/sbin/launchd. The firmware will be linked into the app so iOS can boot from it without re-downloading.</string>
+    <string name="firmware_import_failed">Import failed. Make sure the selected folder contains the iDroid firmware (root/sbin/launchd).</string>
+    <string name="firmware_import_done">Firmware imported. Tapping Next will boot iOS.</string>
+    <string name="firmware_import_progress">Importing firmware…</string>
 
     <string name="device_title">This device</string>
     <string name="device_body">iOS runs directly on this device\'s processor. It needs:</string>

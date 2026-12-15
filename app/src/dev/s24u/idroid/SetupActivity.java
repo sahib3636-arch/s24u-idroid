@@ -624,16 +624,23 @@ public final class SetupActivity extends Activity {
         }
         boolean started = FirmwareDownload.have(this) > 0;
 
-        // S24U: offer to copy firmware from the original iDroid instead of downloading
-        // Works with root OR Shizuku (no root needed — iDroid is debuggable)
-        if (!Kernel.hasFirmware(this) && !FirmwareLocator.found(this)
-                && (FirmwareCopy.hasRoot() || FirmwareCopy.hasShizuku())
-                && FirmwareCopy.sourceExists()) {
-            text(body, getString(R.string.firmware_copy_info), 15, AMBER);
-            button(body, getString(R.string.firmware_copy_from_idroid), v -> copyFromIDroid());
+        // S24U: offer to import firmware from storage instead of downloading
+        if (!Kernel.hasFirmware(this) && !FirmwareLocator.found(this)) {
+            // Root copy from the original iDroid
+            if (FirmwareCopy.hasRoot() && FirmwareCopy.sourceExists()) {
+                text(body, getString(R.string.firmware_copy_info), 15, AMBER);
+                button(body, getString(R.string.firmware_copy_from_idroid), v -> copyFromIDroid());
+            }
+            // Import from storage — the user picks a firmware directory they already have
+            text(body, getString(R.string.firmware_import_detail), 15, AMBER);
+            button(body, getString(R.string.firmware_import_storage), v -> pickFirmwareDir());
         }
 
-        if (!Setup.storageOk(this)) {
+        // When firmware is already available (imported, found, or installed), no storage is needed.
+        // Only show the download button when there is genuinely no firmware and no import option.
+        if (Kernel.hasFirmware(this) || FirmwareLocator.found(this)) {
+            text(body, getString(R.string.firmware_import_done), 15, GREEN);
+        } else if (!Setup.storageOk(this)) {
             text(body, getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
                     Setup.bytes(Setup.storageNeeded(this))), 15, RED);
             button(body, getString(R.string.retry), v -> render());
@@ -644,7 +651,6 @@ public final class SetupActivity extends Activity {
                     requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
                 DownloadService.start(this);
                 FirmwareDownload.status.phase = FirmwareDownload.Phase.CONNECTING;
-                // The last install's failure is acted on now: do not show it beside the download.
                 FirmwareInstall.status.phase = FirmwareInstall.Phase.IDLE;
                 main.postDelayed(this::render, 100);
             });
@@ -653,43 +659,22 @@ public final class SetupActivity extends Activity {
         if (started) button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
     }
 
-    /** S24U: copy the iOS firmware from the original iDroid using root or Shizuku. */
+    /** S24U: copy the iOS firmware from the original iDroid using root. */
     private void copyFromIDroid() {
-        // If using Shizuku, request permission first
-        if (!FirmwareCopy.hasRoot() && FirmwareCopy.hasShizuku()) {
-            if (!ShizukuPermission.isGranted(this)) {
-                ShizukuPermission.request(this, () -> {
-                    // Permission granted, proceed with copy
-                    doCopyFromIDroid();
-                });
-                return;
-            }
-        }
-        doCopyFromIDroid();
-    }
-
-    private void doCopyFromIDroid() {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(getString(R.string.firmware_copy_from_idroid))
                 .setMessage(getString(R.string.firmware_copy_detail))
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.firmware_copy_start, (dialog, which) -> {
-                    // Run the copy in a background thread
                     new Thread(() -> {
-                        boolean ok = FirmwareCopy.copy(this, (percent, msg) -> {
-                            main.post(() -> {
-                                if (progressText != null) {
-                                    progressText.setText(msg);
-                                }
-                            });
-                        });
+                        boolean ok = FirmwareCopy.copy(this);
                         main.post(() -> {
                             if (ok) {
                                 render();
                             } else {
                                 new android.app.AlertDialog.Builder(this)
                                         .setTitle(getString(R.string.firmware_copy_from_idroid))
-                                        .setMessage(getString(R.string.firmware_copy_failed_shizuku))
+                                        .setMessage(getString(R.string.firmware_copy_failed))
                                         .setPositiveButton(android.R.string.ok, null)
                                         .show();
                             }
@@ -697,6 +682,50 @@ public final class SetupActivity extends Activity {
                     }).start();
                 })
                 .show();
+    }
+
+    /** S24U: let the user pick a firmware directory from storage via SAF. */
+    private void pickFirmwareDir() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        startActivityForResult(pick, 43);
+    }
+
+    /** Resolve a tree Uri from ACTION_OPEN_DOCUMENT_TREE to a real filesystem path. */
+    private String resolveTreePath(Uri uri) {
+        try {
+            String s = uri.toString();
+            // content://com.android.externalstorage.documents/tree/primary:Folder
+            if (s.startsWith("content://com.android.externalstorage.documents/tree/")) {
+                String rest = s.substring("content://com.android.externalstorage.documents/tree/".length());
+                // URL-decode and map to /storage/emulated/0/...
+                String decoded = java.net.URLDecoder.decode(rest, "UTF-8");
+                // decoded looks like "primary:Folder/sub"
+                StringBuilder path = new StringBuilder();
+                for (String seg : decoded.split("/")) {
+                    if (seg.isEmpty()) continue;
+                    int colon = seg.indexOf(':');
+                    if (colon > 0) {
+                        String vol = seg.substring(0, colon);
+                        String dir = seg.substring(colon + 1);
+                        path.append("/storage/").append(vol.equals("primary") ? "emulated/0" : vol).append("/").append(dir);
+                    } else {
+                        path.append("/").append(seg);
+                    }
+                }
+                return path.toString();
+            }
+            // file:// Uri — direct path
+            if (s.startsWith("file://")) {
+                return new java.io.File(uri.getPath()).getAbsolutePath();
+            }
+            // content:// from other providers: try the raw path
+            String p = uri.getPath();
+            if (p != null && p.startsWith("/")) return p;
+        } catch (Exception e) {
+            // fall through
+        }
+        return null;
     }
 
     /**
@@ -724,6 +753,46 @@ public final class SetupActivity extends Activity {
                 && Setup.storageOkLocal(this)) {
             DownloadService.startLocal(this, data.getData());
             main.postDelayed(this::render, 100);
+            return;
+        }
+        // S24U: firmware directory import (request 43)
+        if (request == 43 && result == RESULT_OK && data != null && data.getData() != null) {
+            Uri treeUri = data.getData();
+            final String path = resolveTreePath(treeUri);
+            if (path == null) {
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.firmware_import_storage))
+                        .setMessage(getString(R.string.firmware_import_failed))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                return;
+            }
+            File fwDir = new File(path);
+            if (!new File(fwDir, "root/sbin/launchd").exists()) {
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.firmware_import_storage))
+                        .setMessage(getString(R.string.firmware_import_failed))
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show();
+                return;
+            }
+            // Grant persistent URI permission so we can read the firmware later
+            try {
+                final int flags = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+                getContentResolver().takePersistableUriPermission(treeUri, flags);
+            } catch (Exception e) {
+                // Not all providers support persistent grants; the path resolution above is the primary mechanism.
+            }
+            // Store the configured path so FirmwareLocator finds it
+            FirmwareLocator.setConfiguredPath(this, path);
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.firmware_import_storage))
+                    .setMessage(getString(R.string.firmware_import_done))
+                    .setPositiveButton(android.R.string.ok, (d, w) -> {
+                        Setup.markDone(this);
+                        render();
+                    })
+                    .show();
         }
     }
 
