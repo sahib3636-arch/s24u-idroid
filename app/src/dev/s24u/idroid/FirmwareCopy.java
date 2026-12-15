@@ -3,17 +3,12 @@
 package dev.s24u.idroid;
 
 import android.content.Context;
-import android.os.Build;
 
 import rikka.shizuku.Shizuku;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.io.OutputStream;
 
 /**
  * Copies the iOS firmware from the original iDroid's data directory to this
@@ -92,12 +87,12 @@ final class FirmwareCopy {
     /**
      * Run a command as the original iDroid app using `run-as` via Shizuku.
      * The shell user (uid 2000) can use run-as on debuggable apps.
+     * Returns the process; the caller must waitFor() and check the exit code.
      */
-    private static Process runAsCommand(String command) throws IOException {
-        // run-as dev.idroid.panel <command>
-        // We use Shizuku to run this with shell privileges
+    private static Process runAsCommand(String command) throws Exception {
+        // run-as dev.idroid.panel sh -c "<command>"
         String[] cmd = {"run-as", ORIGINAL_PKG, "sh", "-c", command};
-        return Shizuku.newProcess(cmd, null, new File("/"));
+        return Shizuku.newProcess(cmd, null, "/");
     }
 
     /**
@@ -137,7 +132,8 @@ final class FirmwareCopy {
             listener.onProgress(1, "Exporting firmware from iDroid...");
 
             // Remove old tar if it exists
-            runAsCommand("rm -f " + tarPath);
+            Process rm = runAsCommand("rm -f " + tarPath);
+            rm.waitFor();
 
             // Create the tar as the iDroid app user (can access its own /data/data)
             // and write to /sdcard/ (world-writable)
@@ -159,15 +155,11 @@ final class FirmwareCopy {
 
             // Step 2: Extract the tar into our app's data directory
             // Our app can read /sdcard/ and write to its own getFilesDir()
-            try (InputStream in = new java.io.FileInputStream(tarFile);
-                 Process extract = new ProcessBuilder("tar", "xf", tarPath, "-C", dst.getAbsolutePath())
-                         .redirectErrorStream(true).start()) {
-                // Stream the tar to the extract process's stdin? No - tar reads from file directly.
-                // Just wait for the extract to finish.
-                int extractCode = extract.waitFor();
-                if (extractCode != 0) {
-                    return false;
-                }
+            Process extract = new ProcessBuilder("tar", "xf", tarPath, "-C", dst.getAbsolutePath())
+                    .redirectErrorStream(true).start();
+            int extractCode = extract.waitFor();
+            if (extractCode != 0) {
+                return false;
             }
 
             // Clean up the tar

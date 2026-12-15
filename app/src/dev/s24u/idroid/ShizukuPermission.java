@@ -4,7 +4,6 @@ package dev.s24u.idroid;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.SharedPreferences;
 
 import rikka.shizuku.Shizuku;
 
@@ -20,6 +19,8 @@ final class ShizukuPermission {
     private static final String PREF = "shizuku_perm";
     private static final String KEY = "granted";
 
+    static final int REQ_CODE = 0x5245;
+
     /** Whether Shizuku permission has been granted to this app. */
     static boolean isGranted(Context c) {
         return c.getSharedPreferences(PREF, Context.MODE_PRIVATE).getBoolean(KEY, false);
@@ -30,15 +31,16 @@ final class ShizukuPermission {
      * false otherwise. Must be called from an Activity context.
      */
     static void request(Activity activity, Runnable onGranted) {
-        Shizuku.requestPermission(new Shizuku.OnRequestPermissionResultListener() {
+        Shizuku.addRequestPermissionResultListener(new Shizuku.OnRequestPermissionResultListener() {
             @Override
-            public void onRequestPermissionResult(int requestCode, boolean granted) {
-                if (granted) {
+            public void onRequestPermissionResult(int requestCode, int grantResult) {
+                if (requestCode == REQ_CODE && grantResult == 0) { // 0 = granted
                     activity.getSharedPreferences(PREF, Context.MODE_PRIVATE)
                             .edit().putBoolean(KEY, true).apply();
                     onGranted.run();
                 }
             }
         });
+        Shizuku.requestPermission(REQ_CODE);
     }
 }
