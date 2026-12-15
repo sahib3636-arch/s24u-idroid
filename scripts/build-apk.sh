@@ -49,6 +49,9 @@ javac --release 8 -Xlint:-options -cp "$CP" -d "$O/classes" $(find app/src "$O/g
 # wrapper is a batch file, the shell hands it to cmd.exe, which limits what a command line
 # may carry, and the app's classes are more than that.
 find "$O/classes" -name '*.class' > "$O/dex-args.txt"
+echo "libs/shizuku-api.jar" >> "$O/dex-args.txt"
+echo "libs/shizuku-provider.jar" >> "$O/dex-args.txt"
+echo "libs/shizuku-aidl.jar" >> "$O/dex-args.txt"
 "$D8" --lib "$JAR" --min-api 26 --output "$O/dex" "@$O/dex-args.txt"
 (cd "$O/dex" && zip -q -j ../base.apk classes.dex)
 mkdir -p "$O/lib/arm64-v8a"
