@@ -82,6 +82,14 @@
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Inferno engine (QEMU-based iOS 14) boot service. -->
+        <service
+            android:name=".InfernoService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Boot and run the Inferno iOS 14 emulator engine." />
+        </service>
         <!-- IPA files shared to iDroid or opened with it: installed in iOS (Installer).
              File managers give IPA files whatever type they like; these are the ones seen,
              and the activity looks at the name (Installer at the contents). -->

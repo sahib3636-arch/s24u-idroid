@@ -57,6 +57,8 @@ public final class MainActivity extends Activity {
     private Kernel.EndListener end;  // Kernel.onEnd while this activity is the one
     private boolean watch;
     private boolean mac;
+    private boolean inferno;         // S24U: Inferno (QEMU iOS 14) engine mode
+    private VncView vncView;         // S24U: Inferno VNC display
     private android.widget.FrameLayout macRoot;
     private int lastDensityDpi;
     private MacControls macControls;
@@ -163,6 +165,27 @@ public final class MainActivity extends Activity {
         BatteryLink.start(this);  // the phone's battery, for the iOS running here
         TorchLink.start(this);    // the phone's camera LED, for the iOS running here
         if (Device.current(this).ios()) WifiLink.start(this);
+
+        Device device = Device.current(this);
+        watch = device == Device.WATCH;
+        mac = device == Device.MAC;
+        // S24U: detect Inferno firmware and switch to Inferno engine mode.
+        inferno = !Kernel.hasFirmware(this) && FirmwareLocator.infernoFound(this);
+        if (inferno) {
+            // Inferno mode: VncView instead of PanelView, no PanelLink/audio/camera links.
+            vncView = new VncView(this);
+            setContentView(Build.VERSION.SDK_INT >= 30 ? aboveNavigationBar(vncView) : vncView);
+            if (Build.VERSION.SDK_INT >= 30) installImmersiveInsetsListener();
+            applyImmersiveMode();
+            if (Build.VERSION.SDK_INT >= 34) followBackGestures();
+            else if (Build.VERSION.SDK_INT >= 33) takeBack();
+            UpdateCheck.onLaunch(this);
+            // Start the Inferno service to boot QEMU
+            android.content.Intent svc = new android.content.Intent(this, InfernoService.class);
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(svc);
+            else startService(svc);
+            return;
+        }
         // Power Off in iOS: the system is off, and so is this window (the next start boots it).
         // Restart: it boots again, and the activity is made again for the new system's links.
         end = restart -> {
@@ -186,9 +209,6 @@ public final class MainActivity extends Activity {
 
         audio = getSystemService(android.media.AudioManager.class);
         maxVolume = Math.max(1, audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));
-        Device device = Device.current(this);
-        watch = device == Device.WATCH;
-        mac = device == Device.MAC;
         lastDensityDpi = getResources().getConfiguration().densityDpi;
         if (mac) {
             syncMacDisplay();
@@ -368,6 +388,12 @@ public final class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
+        if (inferno) {
+            // In Inferno mode, the VncView handles touch; let back/volume go through.
+            if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && e.getAction() == KeyEvent.ACTION_UP
+                    && !e.isCanceled()) { moveTaskToBack(true); return true; }
+            return super.dispatchKeyEvent(e);
+        }
         if (mac && e.getKeyCode() == KeyEvent.KEYCODE_BACK
                 && (e.isFromSource(InputDevice.SOURCE_MOUSE) || e.isFromSource(InputDevice.SOURCE_TOUCHPAD))) {
             return true;
@@ -603,6 +629,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onPictureInPictureModeChanged(boolean small, android.content.res.Configuration config) {
         super.onPictureInPictureModeChanged(small, config);
+        if (inferno) return;
         // 画中画和窗口焦点回调的顺序因系统而异，缩小时立即停止采集。
         if (mic != null) mic.focus(!small && resumed && hasWindowFocus());
         if (panel == null) return;
@@ -627,6 +654,7 @@ public final class MainActivity extends Activity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (inferno) return;
         if (link != null) link.refreshDisplayRotation();
         syncMacDisplay();
         if (newConfig.densityDpi != lastDensityDpi) {
@@ -642,6 +670,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (inferno) {
+            applyImmersiveMode();
+            return;
+        }
         resumed = true;
         syncMacDisplay();
         if (quickActions != null) quickActions.setActive(!isInPictureInPictureMode());
@@ -659,6 +691,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (inferno) { super.onPause(); return; }
         resumed = false;
         returnKey.cancel();
         View decor = getWindow().peekDecorView();
@@ -703,6 +736,10 @@ public final class MainActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (inferno) {
+            if (hasFocus) applyImmersiveMode();
+            return;
+        }
         View decor = getWindow().peekDecorView();
         if (mic != null) mic.focus(resumed && hasFocus && !isInPictureInPictureMode());
         if (hasFocus) GuestClipboard.onPanelFocus(this);
@@ -724,6 +761,14 @@ public final class MainActivity extends Activity {
     @Override
     protected void onStart() {
         super.onStart();
+        if (inferno) {
+            // Inferno mode: just start the VNC view. The InfernoService boots QEMU.
+            if (vncView != null) vncView.start();
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            WindowBrightness.apply(this);
+            applyImmersiveMode();
+            return;
+        }
         if (displayManager != null && !mac && !watch) displayManager.registerDisplayListener(displayListener, volumeHandler);
         if (orientationLock != null) orientationLock.start();
         if (panel != null && !mac && !watch) panel.syncRotation();
@@ -889,6 +934,11 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onStop() {
+        if (inferno) {
+            if (vncView != null) vncView.stop();
+            super.onStop();
+            return;
+        }
         if (mic != null) { mic.focus(false); mic = null; }
         View decor = getWindow().peekDecorView();
         if (decor != null) decor.removeCallbacks(releaseKeysIfUnfocused);
@@ -916,7 +966,13 @@ public final class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (visible != null && visible.get() == this) visible = null;
-        if (Kernel.onEnd == end) Kernel.onEnd = null;
+        if (!inferno && Kernel.onEnd == end) Kernel.onEnd = null;
+        if (inferno) {
+            // Stop the Inferno engine when leaving
+            android.content.Intent svc = new android.content.Intent(this, InfernoService.class);
+            svc.setAction("stop");
+            stopService(svc);
+        }
         if (mac && isFinishing()) MacExternalDisplay.setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY);
         super.onDestroy();
     }

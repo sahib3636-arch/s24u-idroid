@@ -583,6 +583,20 @@ public final class SetupActivity extends Activity {
             });
             return;
         }
+        // S24U: if Inferno firmware was imported (.tar.zst), enable Next to boot.
+        if (FirmwareLocator.infernoFound(this)) {
+            File vm = Inferno.find(this);
+            text(body, getString(R.string.inferno_import_done) + " "
+                + (vm != null ? Inferno.describe(vm) : ""), 15, GREEN);
+            next.setEnabled(true);
+            next.setText(getString(R.string.first_boot_start));
+            next.setOnClickListener(v -> {
+                Setup.markDone(this);
+                startActivity(new Intent(this, MainActivity.class));
+                finish();
+            });
+            return;
+        }
         next.setEnabled(false);
         String total = Setup.bytes(FirmwareDownload.total(this));
         Device device = Device.current(this);
@@ -654,6 +668,10 @@ public final class SetupActivity extends Activity {
             // Import from storage — the user picks a firmware directory they already have
             text(body, getString(R.string.firmware_import_detail), 15, AMBER);
             button(body, getString(R.string.firmware_import_storage), v -> pickFirmwareDir());
+
+            // Inferno disk set import — the user picks a .tar.zst archive
+            text(body, getString(R.string.inferno_import_detail), 15, AMBER);
+            button(body, getString(R.string.inferno_import_storage), v -> pickInfernoArchive());
         }
 
         // When firmware is already available (imported, found, or installed), no storage is needed.
@@ -709,6 +727,20 @@ public final class SetupActivity extends Activity {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         startActivityForResult(pick, 43);
+    }
+
+    /** S24U: let the user pick an Inferno .tar.zst archive from storage via SAF. */
+    private void pickInfernoArchive() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.setType("*/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        // Suggest common archive extensions
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+            "application/x-zstd", "application/x-tar", "application/gzip",
+            "application/octet-stream", "application/zip"
+        });
+        startActivityForResult(pick, 44);
     }
 
     /** Resolve a tree Uri from ACTION_OPEN_DOCUMENT_TREE to a real filesystem path. */
@@ -773,6 +805,57 @@ public final class SetupActivity extends Activity {
                 && Setup.storageOkLocal(this)) {
             DownloadService.startLocal(this, data.getData());
             main.postDelayed(this::render, 100);
+            return;
+        }
+        // S24U: Inferno .tar.zst archive import (request 44)
+        if (request == 44 && result == RESULT_OK && data != null && data.getData() != null) {
+            final Uri archiveUri = data.getData();
+            final android.content.Context app = getApplicationContext();
+            // Show progress dialog
+            final android.app.ProgressDialog dlg = new android.app.ProgressDialog(this);
+            dlg.setTitle(getString(R.string.inferno_import_storage));
+            dlg.setMessage(getString(R.string.inferno_import_progress));
+            dlg.setIndeterminate(true);
+            dlg.setCancelable(false);
+            dlg.show();
+            new Thread(() -> {
+                try {
+                    String name = archiveUri.getLastPathSegment();
+                    String kind = Inferno.sniffKind(name != null ? name : "archive.tar.zst");
+                    java.io.InputStream raw = getContentResolver().openInputStream(archiveUri);
+                    if (raw == null) throw new Exception("Cannot read archive");
+                    final boolean ok = Inferno.importArchive(app, raw, kind, msg -> {
+                        main.post(() -> dlg.setMessage(msg));
+                    });
+                    raw.close();
+                    main.post(() -> {
+                        dlg.dismiss();
+                        if (ok) {
+                            new android.app.AlertDialog.Builder(this)
+                                .setTitle(getString(R.string.inferno_import_storage))
+                                .setMessage(getString(R.string.inferno_import_done))
+                                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                                    Setup.markDone(this);
+                                    render();
+                                })
+                                .show();
+                        } else {
+                            new android.app.AlertDialog.Builder(this)
+                                .setTitle(getString(R.string.inferno_import_storage))
+                                .setMessage(getString(R.string.inferno_import_failed))
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                        }
+                    });
+                } catch (Exception e) {
+                    dlg.dismiss();
+                    main.post(() -> new android.app.AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.inferno_import_storage))
+                        .setMessage(getString(R.string.inferno_import_failed) + "\n\n" + e.getMessage())
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show());
+                }
+            }, "inferno-import").start();
             return;
         }
         // S24U: firmware directory import (request 43)

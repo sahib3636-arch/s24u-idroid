@@ -10,8 +10,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Locates an existing iDroid firmware installation so this fork can reuse it
+ * Locates an existing firmware installation so this fork can reuse it
  * instead of downloading iOS again (~11 GB).
+ *
+ * Supports two firmware formats:
+ * - iDroid native: directory with root/sbin/launchd
+ * - Inferno (QEMU-based iOS 14): directory with entry.json under files/inferno/
  *
  * The original iDroid (package dev.idroid.panel) stores its firmware in
  * /data/data/dev.idroid.panel/files/. Android's app sandbox prevents another
@@ -37,6 +41,11 @@ final class FirmwareLocator {
     /** Marker file that indicates a firmware root is complete. */
     private static boolean isFirmwareRoot(File dir) {
         return new File(dir, "root/sbin/launchd").exists();
+    }
+
+    /** Whether a directory is an Inferno disk set (has entry.json). */
+    private static boolean isInfernoSet(File dir) {
+        return new File(dir, "entry.json").isFile() && new File(dir, "root").length() > 0;
     }
 
     /** All candidate directories to check, in priority order. */
@@ -84,6 +93,33 @@ final class FirmwareLocator {
             }
         }
         return null;
+    }
+
+    /**
+     * Whether Inferno firmware has been imported (files/inferno/ contains entry.json).
+     * Checks the app's own files dir first, then user-configured paths.
+     */
+    static boolean infernoFound(Context c) {
+        // Check app's own inferno directory
+        File infernoDir = new File(c.getFilesDir(), "inferno");
+        File[] dirs = infernoDir.listFiles();
+        if (dirs != null) {
+            for (File d : dirs) {
+                if (isInfernoSet(d)) return true;
+            }
+        }
+        // Check user-configured path's inferno subdirectory
+        String configured = getConfiguredPath(c);
+        if (configured != null && !configured.isEmpty()) {
+            File ci = new File(configured, "inferno");
+            File[] cdirs = ci.listFiles();
+            if (cdirs != null) {
+                for (File d : cdirs) {
+                    if (isInfernoSet(d)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

@@ -77,6 +77,11 @@ final class Setup {
             markDone(c);
             return false;
         }
+        // Inferno firmware imported (files/inferno/): no setup guide needed.
+        if (FirmwareLocator.infernoFound(c) && !prefs(c).getBoolean(DONE, false)) {
+            markDone(c);
+            return false;
+        }
         if (needsMacGuide(c)) return true;
         return !prefs(c).getBoolean(DONE, false) || phantom(c) == Phantom.ON;
     }

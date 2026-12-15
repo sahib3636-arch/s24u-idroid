@@ -32,6 +32,11 @@
     <string name="firmware_import_failed">Import failed. Make sure the selected folder contains the iDroid firmware (root/sbin/launchd).</string>
     <string name="firmware_import_done">Firmware imported. Tapping Next will boot iOS.</string>
     <string name="firmware_import_progress">Importing firmware…</string>
+    <string name="inferno_import_storage">Import Inferno disk set</string>
+    <string name="inferno_import_detail">Select the Inferno firmware archive (.tar.zst) from your device storage. This is the iOS 14 QEMU-based disk set. The archive will be extracted and the Inferno engine will boot it.</string>
+    <string name="inferno_import_failed">Import failed. Make sure the selected file is a valid Inferno disk set (.tar.zst with entry.json).</string>
+    <string name="inferno_import_done">Inferno disk set imported. Tapping Next will boot iOS 14.</string>
+    <string name="inferno_import_progress">Importing Inferno disk set (sparse extraction)…</string>
 
     <string name="device_title">This device</string>
     <string name="device_body">iOS runs directly on this device\'s processor. It needs:</string>
