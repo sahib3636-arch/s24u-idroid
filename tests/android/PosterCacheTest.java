@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package dev.s24u.panel;
+package dev.s24u.idroid;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
