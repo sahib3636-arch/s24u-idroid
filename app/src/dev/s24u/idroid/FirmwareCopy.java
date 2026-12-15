@@ -3,8 +3,12 @@
 package dev.s24u.idroid;
 
 import android.content.Context;
+import android.os.ParcelFileDescriptor;
 
 import rikka.shizuku.Shizuku;
+
+import moe.shizuku.server.IRemoteProcess;
+import moe.shizuku.server.IShizukuService;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -74,9 +78,9 @@ final class FirmwareCopy {
         if (hasShizuku()) {
             // Use run-as to check if the original iDroid's firmware exists
             try {
-                Process p = runAsCommand("ls -la root/sbin/launchd 2>/dev/null");
-                int code = p.waitFor();
-                return code == 0;
+                IRemoteProcess p = shizukuProcess("run-as", ORIGINAL_PKG, "sh", "-c",
+                        "ls -la root/sbin/launchd 2>/dev/null");
+                return p != null && p.waitFor() == 0;
             } catch (Exception e) {
                 return false;
             }
@@ -85,14 +89,12 @@ final class FirmwareCopy {
     }
 
     /**
-     * Run a command as the original iDroid app using `run-as` via Shizuku.
-     * The shell user (uid 2000) can use run-as on debuggable apps.
-     * Returns the process; the caller must waitFor() and check the exit code.
+     * Run a process via Shizuku with the given command.
+     * Uses IShizukuService.newProcess (AIDL) since Shizuku.newProcess is private.
      */
-    private static Process runAsCommand(String command) throws Exception {
-        // run-as dev.idroid.panel sh -c "<command>"
-        String[] cmd = {"run-as", ORIGINAL_PKG, "sh", "-c", command};
-        return Shizuku.newProcess(cmd, null, "/");
+    private static IRemoteProcess shizukuProcess(String... cmd) throws Exception {
+        IShizukuService service = IShizukuService.Stub.asInterface(Shizuku.getBinder());
+        return service.newProcess(cmd, null, "/");
     }
 
     /**
@@ -132,14 +134,15 @@ final class FirmwareCopy {
             listener.onProgress(1, "Exporting firmware from iDroid...");
 
             // Remove old tar if it exists
-            Process rm = runAsCommand("rm -f " + tarPath);
-            rm.waitFor();
+            IRemoteProcess rm = shizukuProcess("run-as", ORIGINAL_PKG, "sh", "-c",
+                    "rm -f " + tarPath);
+            if (rm != null) rm.waitFor();
 
             // Create the tar as the iDroid app user (can access its own /data/data)
             // and write to /sdcard/ (world-writable)
-            String exportCmd = "tar cf " + tarPath + " -C " + SOURCE_DIR + " .";
-            Process export = runAsCommand(exportCmd);
-            int exportCode = export.waitFor();
+            IRemoteProcess export = shizukuProcess("run-as", ORIGINAL_PKG, "sh", "-c",
+                    "tar cf " + tarPath + " -C " + SOURCE_DIR + " .");
+            int exportCode = (export != null) ? export.waitFor() : -1;
 
             if (exportCode != 0) {
                 return false;
