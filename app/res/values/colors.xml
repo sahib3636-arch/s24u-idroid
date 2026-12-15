@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#000000</color>
+    <color name="ic_launcher_s24u_background">#0D1B2A</color>
 
     <!-- The app's one palette: SettingsActivity, SetupActivity and every dialog. A screen
          names a role, never a raw colour, so the whole app can change together. -->

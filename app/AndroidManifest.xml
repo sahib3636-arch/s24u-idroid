@@ -30,8 +30,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
     <application
-        android:label="iDroid"
-        android:icon="@mipmap/ic_launcher"
+        android:label="S24U iOS"
+        android:icon="@mipmap/ic_launcher_s24u"
         android:allowBackup="false"
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"

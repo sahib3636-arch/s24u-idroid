@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- S24U fork icon: a bold "S" in blue on dark background, distinct from iDroid's green apple. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- S shape, centered, drawn as filled paths -->
+    <path
+        android:fillColor="#4285F4"
+        android:pathData="M54,28
+            C42,28 34,32 30,40
+            C26,48 28,56 30,60
+            C32,64 36,66 42,66
+            C48,66 52,64 54,62
+            C56,64 60,66 66,66
+            C72,66 76,64 78,60
+            C80,56 82,48 78,40
+            C74,32 66,28 54,28 Z
+            M46,34
+            C52,34 58,37 58,42
+            C58,46 56,48 53,49
+            L48,49
+            C46,49 45,48 44,47
+            C43,46 42,45 42,43
+            C42,39 45,34 46,34 Z
+            M62,54
+            C58,54 56,56 56,58
+            C56,60 58,61 61,61
+            L65,61
+            C68,61 69,60 69,58
+            C69,55 67,54 62,54 Z" />
+    <!-- Subtle device outline -->
+    <path
+        android:strokeColor="#2A4A6B"
+        android:strokeWidth="3"
+        android:pathData="M32,22 L32,86 L76,86 L76,22 Z"
+        android:strokeLineJoin="round" />
+</vector>

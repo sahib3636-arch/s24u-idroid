@@ -201,6 +201,15 @@ final class Setup {
 
     /** For testing the guide on a device without the room: a file `setup-ignore-space` beside the root. */
     static boolean storageOk(Context c) {
+        // If firmware is already installed (or can be copied from the original iDroid
+        // with root), no storage is needed for a download.
+        if (Kernel.hasFirmware(c)) return true;
+        if (FirmwareLocator.found(c)) return true;
+        // If root is available and the original iDroid has firmware, we can copy it
+        // without needing 39 GB free for a re-download.
+        if (dev.s24u.idroid.FirmwareCopy.hasRoot() && dev.s24u.idroid.FirmwareCopy.sourceExists()) {
+            return true;
+        }
         return storageOk(c, storageNeeded(c));
     }
 

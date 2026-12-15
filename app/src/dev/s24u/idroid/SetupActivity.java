@@ -623,6 +623,14 @@ public final class SetupActivity extends Activity {
             return;
         }
         boolean started = FirmwareDownload.have(this) > 0;
+
+        // S24U: offer to copy firmware from the original iDroid instead of downloading
+        if (!Kernel.hasFirmware(this) && !FirmwareLocator.found(this)
+                && FirmwareCopy.hasRoot() && FirmwareCopy.sourceExists()) {
+            text(body, getString(R.string.firmware_copy_info), 15, AMBER);
+            button(body, getString(R.string.firmware_copy_from_idroid), v -> copyFromIDroid());
+        }
+
         if (!Setup.storageOk(this)) {
             text(body, getString(R.string.device_storage_low, Setup.bytes(Setup.freeStorage(this)),
                     Setup.bytes(Setup.storageNeeded(this))), 15, RED);
@@ -641,6 +649,32 @@ public final class SetupActivity extends Activity {
         }
         // Whatever the room: where it is too little, this is what frees it.
         if (started) button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
+    }
+
+    /** S24U: copy the iOS firmware from the original iDroid using root. */
+    private void copyFromIDroid() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.firmware_copy_from_idroid))
+                .setMessage(getString(R.string.firmware_copy_detail))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.firmware_copy_start, (dialog, which) -> {
+                    // Run the copy in a background thread
+                    new Thread(() -> {
+                        boolean ok = FirmwareCopy.copyWithRoot(this);
+                        main.post(() -> {
+                            if (ok) {
+                                render();
+                            } else {
+                                new android.app.AlertDialog.Builder(this)
+                                        .setTitle(getString(R.string.firmware_copy_from_idroid))
+                                        .setMessage(getString(R.string.firmware_copy_failed))
+                                        .setPositiveButton(android.R.string.ok, null)
+                                        .show();
+                            }
+                        });
+                    }).start();
+                })
+                .show();
     }
 
     /**
