@@ -468,10 +468,10 @@ public final class MainActivity extends Activity {
 
     /** The panel in a container padded by the navigation bar while it is kept shown. */
     @android.annotation.TargetApi(30)
-    private View aboveNavigationBar(PanelView panel) {
+    private View aboveNavigationBar(View view) {
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(0xff000000);
-        root.addView(panel);
+        root.addView(view);
         root.setOnApplyWindowInsetsListener((v, insets) -> {
             android.graphics.Insets nav = keepsNavigationBar()
                     ? insets.getInsets(WindowInsets.Type.navigationBars()) : android.graphics.Insets.NONE;

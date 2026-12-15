@@ -28,6 +28,7 @@ public class InfernoService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent intent, int flags, int id) {
+        instance = this;
         String action = intent == null ? null : intent.getAction();
         if ("stop".equals(action)) {
             stopVm();
@@ -116,10 +117,16 @@ public class InfernoService extends Service {
         }
     }
 
+    private static volatile InfernoService instance;
+
     static void log(String s) {
         try {
             File lf = logFile;
-            if (lf == null) lf = new File(getFilesDir(), "inferno.log");
+            if (lf == null) {
+                InfernoService inst = instance;
+                if (inst == null) return;
+                lf = new File(inst.getFilesDir(), "inferno.log");
+            }
             try (OutputStream os = new FileOutputStream(lf, true)) {
                 os.write((s + "\n").getBytes());
             }
