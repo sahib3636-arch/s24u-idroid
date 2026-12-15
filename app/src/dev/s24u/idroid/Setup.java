@@ -215,6 +215,13 @@ final class Setup {
 
     /** Room to install from an IPSW on the phone (storageNeededLocal). */
     static boolean storageOkLocal(Context c) {
+        // Same early returns as storageOk: if firmware is already available
+        // (installed, found, or copyable from iDroid), no local install is needed.
+        if (Kernel.hasFirmware(c)) return true;
+        if (FirmwareLocator.found(c)) return true;
+        if (dev.s24u.idroid.FirmwareCopy.hasRoot() && dev.s24u.idroid.FirmwareCopy.sourceExists()) {
+            return true;
+        }
         return storageOk(c, storageNeededLocal(c));
     }
 
