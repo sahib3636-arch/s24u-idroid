@@ -53,6 +53,10 @@ find "$O/classes" -name '*.class' > "$O/dex-args.txt"
 (cd "$O/dex" && zip -q -j ../base.apk classes.dex)
 mkdir -p "$O/lib/arm64-v8a"
 cp build/android/ikernel "$O/lib/arm64-v8a/libikernel.so"
+# Inferno engine native libraries (from jniLibs) — QEMU-based iOS 14 boot
+cp app/src/main/jniLibs/arm64-v8a/libinferno.so "$O/lib/arm64-v8a/"
+cp app/src/main/jniLibs/arm64-v8a/libzstd.so "$O/lib/arm64-v8a/"
+cp app/src/main/jniLibs/arm64-v8a/libglib-2.0.so "$O/lib/arm64-v8a/"
 # The display link's two native pieces: the app's library and the relay a host of another user
 # runs as the app's (tools/display-relay.c), a program named as a library so that it is unpacked.
 NDK="${ANDROID_NDK:-$SDK/ndk/29.0.14206865}"
@@ -60,7 +64,7 @@ CC="$NDK/toolchains/llvm/prebuilt/$(ls "$NDK/toolchains/llvm/prebuilt" | head -1
 "$CC" -O2 -Wall -Wextra -shared -fPIC -o "$O/lib/arm64-v8a/libidroidpanel.so" app/jni/display.c \
   -landroid -lnativewindow -llog -ldl
 "$CC" -O2 -Wall -Wextra -fPIE -pie -o "$O/lib/arm64-v8a/libidroidrelay.so" tools/display-relay.c
-(cd "$O" && zip -q base.apk lib/arm64-v8a/libikernel.so lib/arm64-v8a/libidroidpanel.so lib/arm64-v8a/libidroidrelay.so)
+(cd "$O" && zip -q base.apk lib/arm64-v8a/libikernel.so lib/arm64-v8a/libidroidpanel.so lib/arm64-v8a/libidroidrelay.so lib/arm64-v8a/libinferno.so lib/arm64-v8a/libzstd.so lib/arm64-v8a/libglib-2.0.so)
 # Hardware rendering, where it is built (scripts/build-gpu.sh; gpu/README.md): the GPU's
 # host, its library and the library's compile helper, programs named as libraries like
 # ikernel, without their debug information; and iOS's side, the Metal bundle, as assets
@@ -185,6 +189,12 @@ fi
 # The app's own license, for the settings' license page.
 mkdir -p "$O/assets" && cp LICENSE "$O/assets/LICENSE"
 (cd "$O" && zip -q base.apk assets/LICENSE)
+# App assets: qemu-data (engine.json, keymaps), engine/boot-splash.png for Inferno
+if [ -d app/src/main/assets ]; then
+  mkdir -p "$O/assets"
+  cp -R app/src/main/assets/* "$O/assets/"
+  (cd "$O" && zip -q -r base.apk assets/)
+fi
 "$BT/zipalign" -f 4 "$O/base.apk" "$O/aligned.apk"
 # One signing key for every build, so a new build installs over the last one.
 KS=build/debug.keystore
