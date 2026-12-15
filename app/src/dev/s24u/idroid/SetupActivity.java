@@ -625,8 +625,10 @@ public final class SetupActivity extends Activity {
         boolean started = FirmwareDownload.have(this) > 0;
 
         // S24U: offer to copy firmware from the original iDroid instead of downloading
+        // Works with root OR Shizuku (no root needed — iDroid is debuggable)
         if (!Kernel.hasFirmware(this) && !FirmwareLocator.found(this)
-                && FirmwareCopy.hasRoot() && FirmwareCopy.sourceExists()) {
+                && (FirmwareCopy.hasRoot() || FirmwareCopy.hasShizuku())
+                && FirmwareCopy.sourceExists()) {
             text(body, getString(R.string.firmware_copy_info), 15, AMBER);
             button(body, getString(R.string.firmware_copy_from_idroid), v -> copyFromIDroid());
         }
@@ -651,8 +653,22 @@ public final class SetupActivity extends Activity {
         if (started) button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
     }
 
-    /** S24U: copy the iOS firmware from the original iDroid using root. */
+    /** S24U: copy the iOS firmware from the original iDroid using root or Shizuku. */
     private void copyFromIDroid() {
+        // If using Shizuku, request permission first
+        if (!FirmwareCopy.hasRoot() && FirmwareCopy.hasShizuku()) {
+            if (!ShizukuPermission.isGranted(this)) {
+                ShizukuPermission.request(this, () -> {
+                    // Permission granted, proceed with copy
+                    doCopyFromIDroid();
+                });
+                return;
+            }
+        }
+        doCopyFromIDroid();
+    }
+
+    private void doCopyFromIDroid() {
         new android.app.AlertDialog.Builder(this)
                 .setTitle(getString(R.string.firmware_copy_from_idroid))
                 .setMessage(getString(R.string.firmware_copy_detail))
@@ -660,14 +676,20 @@ public final class SetupActivity extends Activity {
                 .setPositiveButton(R.string.firmware_copy_start, (dialog, which) -> {
                     // Run the copy in a background thread
                     new Thread(() -> {
-                        boolean ok = FirmwareCopy.copyWithRoot(this);
+                        boolean ok = FirmwareCopy.copy(this, (percent, msg) -> {
+                            main.post(() -> {
+                                if (progressText != null) {
+                                    progressText.setText(msg);
+                                }
+                            });
+                        });
                         main.post(() -> {
                             if (ok) {
                                 render();
                             } else {
                                 new android.app.AlertDialog.Builder(this)
                                         .setTitle(getString(R.string.firmware_copy_from_idroid))
-                                        .setMessage(getString(R.string.firmware_copy_failed))
+                                        .setMessage(getString(R.string.firmware_copy_failed_shizuku))
                                         .setPositiveButton(android.R.string.ok, null)
                                         .show();
                             }

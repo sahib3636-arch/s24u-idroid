@@ -70,6 +70,15 @@
             android:authorities="dev.s24u.idroid.logs"
             android:exported="false"
             android:grantUriPermissions="true" />
+        <!-- Shizuku provider: gives this app ADB-level privileges for copying
+             firmware from the original iDroid without root. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="dev.s24u.idroid.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <!-- iOS kept running while the app is elsewhere (BackgroundService). -->
         <service
             android:name=".BackgroundService"

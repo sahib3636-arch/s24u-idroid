@@ -202,12 +202,10 @@ final class Setup {
     /** For testing the guide on a device without the room: a file `setup-ignore-space` beside the root. */
     static boolean storageOk(Context c) {
         // If firmware is already installed (or can be copied from the original iDroid
-        // with root), no storage is needed for a download.
+        // with root or Shizuku), no storage is needed for a download.
         if (Kernel.hasFirmware(c)) return true;
         if (FirmwareLocator.found(c)) return true;
-        // If root is available and the original iDroid has firmware, we can copy it
-        // without needing 39 GB free for a re-download.
-        if (dev.s24u.idroid.FirmwareCopy.hasRoot() && dev.s24u.idroid.FirmwareCopy.sourceExists()) {
+        if (canCopyFirmware()) {
             return true;
         }
         return storageOk(c, storageNeeded(c));
@@ -219,10 +217,16 @@ final class Setup {
         // (installed, found, or copyable from iDroid), no local install is needed.
         if (Kernel.hasFirmware(c)) return true;
         if (FirmwareLocator.found(c)) return true;
-        if (dev.s24u.idroid.FirmwareCopy.hasRoot() && dev.s24u.idroid.FirmwareCopy.sourceExists()) {
+        if (canCopyFirmware()) {
             return true;
         }
         return storageOk(c, storageNeededLocal(c));
+    }
+
+    /** Whether firmware can be copied from the original iDroid (root or Shizuku). */
+    static boolean canCopyFirmware() {
+        return (dev.s24u.idroid.FirmwareCopy.hasRoot() || dev.s24u.idroid.FirmwareCopy.hasShizuku())
+                && dev.s24u.idroid.FirmwareCopy.sourceExists();
     }
 
     private static boolean storageOk(Context c, long needed) {
