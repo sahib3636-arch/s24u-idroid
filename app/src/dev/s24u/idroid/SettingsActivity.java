@@ -265,6 +265,10 @@ public final class SettingsActivity extends Activity {
                         }).show();
             }
         }
+        if (request == REQUEST_LAN && results.length > 0) {
+            getSharedPreferences("panel", MODE_PRIVATE).edit().putBoolean("lanAsked", true).apply();
+            if (lanDetail != null) lanDetail.setText(lanSummary());
+        }
     }
 
     private void main() {
@@ -1178,14 +1182,6 @@ public final class SettingsActivity extends Activity {
                     android.net.Uri.fromParts("package", getPackageName(), null)));
         } catch (ActivityNotFoundException e) {
             openSettingsAction(Settings.ACTION_SETTINGS);
-        }
-    }
-
-    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
-        super.onRequestPermissionsResult(code, permissions, results);
-        if (code == REQUEST_LAN && results.length > 0) {
-            getSharedPreferences("panel", MODE_PRIVATE).edit().putBoolean("lanAsked", true).apply();
-            if (lanDetail != null) lanDetail.setText(lanSummary());
         }
     }
 
