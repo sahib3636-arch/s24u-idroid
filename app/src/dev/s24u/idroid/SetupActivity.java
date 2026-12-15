@@ -125,6 +125,9 @@ public final class SetupActivity extends Activity {
 
         if (saved != null) step = Step.valueOf(saved.getString("step", Step.WELCOME.name()));
         else if (DownloadService.running() || getIntent().getBooleanExtra(FIRMWARE_STEP, false)) step = Step.FIRMWARE;
+        // S24U: if no firmware is installed, jump straight to the firmware step —
+        // the user can import from storage or download. No wizard required.
+        else if (!Kernel.hasFirmware(this) && !FirmwareLocator.found(this)) step = Step.FIRMWARE;
         else if (Kernel.hasFirmware(this) && Setup.phantom(this) == Setup.Phantom.ON) step = Step.BACKGROUND;
         else if (Setup.needsMacGuide(this)) step = Step.FIRST_BOOT;
         UpdateCheck.onLaunch(this);  // a newer release on GitHub: offered in a dialog
@@ -326,14 +329,16 @@ public final class SetupActivity extends Activity {
         memory();
 
         // Enough for a download, or only for an IPSW already on the phone (amber), or neither.
+        // S24U: storage is informational only — never blocks Next. The user can import
+        // firmware from storage in the firmware step, so insufficient free space is a
+        // warning, not a gate.
         boolean storage = Setup.storageOk(this), storageLocal = Setup.storageOkLocal(this);
-        ok &= storageLocal;
         String free = Setup.bytes(Setup.freeStorage(this));
         item(R.string.device_storage, Kernel.hasFirmware(this) ? getString(R.string.device_storage_installed, free)
                 : storage ? getString(R.string.device_storage_ok, free)
                 : storageLocal ? getString(R.string.device_storage_local, free, Setup.bytes(Setup.storageNeeded(this)))
                 : getString(R.string.device_storage_low, free, Setup.bytes(Setup.storageNeededLocal(this))),
-                storage ? GREEN : storageLocal ? AMBER : RED);
+                storage ? GREEN : storageLocal ? AMBER : AMBER);
 
         if (!ok) {
             boolean onlySpace = missing == null && kernel;
@@ -345,6 +350,7 @@ public final class SetupActivity extends Activity {
                     && FirmwareDownload.have(this) > 0)
                 button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
         }
+        // S24U: storage does not gate Next — the user can import firmware from storage later.
         next.setEnabled(ok);
     }
 
@@ -562,6 +568,19 @@ public final class SetupActivity extends Activity {
         firmwareShape = firmwareShape();
         if (Kernel.hasFirmware(this)) {
             item(R.string.firmware_title, getString(R.string.firmware_installed), GREEN);
+            return;
+        }
+        // S24U: if firmware was imported from storage (FirmwareLocator found it),
+        // enable Next so the user can proceed to boot. Skip the rest of the wizard.
+        if (FirmwareLocator.found(this)) {
+            text(body, getString(R.string.firmware_import_done), 15, GREEN);
+            next.setEnabled(true);
+            next.setText(getString(R.string.first_boot_start));
+            next.setOnClickListener(v -> {
+                Setup.markDone(this);
+                startActivity(new Intent(this, MainActivity.class));
+                finish();
+            });
             return;
         }
         next.setEnabled(false);
