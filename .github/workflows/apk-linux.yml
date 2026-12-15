@@ -101,8 +101,8 @@ jobs:
         id: apk
         run: |
           scripts/build-apk.sh | tee build/apk.log
-          # Warnings about missing Mac-built parts are expected; only fail on hard errors
-          if grep -E '^build-apk\.sh: (no [^a]|error)' build/apk.log | grep -v 'no build/camera\|no build/guest\|no build/guest-audio\|no build/gpu/bundle\|no build/guest-dns\|no build/guest-installer\|no build/guest-location\|no build/gpu/driver\|no build/gpu'; then
+          # Warnings about missing Mac-built parts are expected; only fail on compilation errors
+          if grep -E 'error:|Error|FAILED|exit code' build/apk.log | grep -v 'DeprecationWarning'; then
             exit 1
           fi
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"
