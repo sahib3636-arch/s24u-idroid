@@ -40,7 +40,7 @@ final class Inferno {
         }
     }
 
-    static final List<Ns> NAMESPACES = List.of(
+    static final List<Ns> NAMESPACES = java.util.Arrays.asList(
         new Ns("root", 1, 1, "nvme-ns"),
         new Ns("firmware", 2, 2, "nvme-ns"),
         new Ns("syscfg", 3, 3, "nvme-ns"),
@@ -259,7 +259,10 @@ final class Inferno {
         if (stamp.exists()) return dst;
         deleteRecursively(dst);
         copyAssets(c, "qemu-data", dst);
-        stamp.writeText("ok");
+        stamp.getParentFile().mkdirs();
+        java.io.PrintWriter pw = new java.io.PrintWriter(stamp);
+        pw.print("ok");
+        pw.close();
         return dst;
     }
 
@@ -267,11 +270,11 @@ final class Inferno {
     static String ensureSplash(Context c) {
         File dst = new File(c.getFilesDir(), "engine-share/boot-splash.png");
         try {
-            dst.getParentFile().mkdirs();
-            try (InputStream in = c.getAssets().open("engine/boot-splash.png");
-                 OutputStream out = new java.io.FileOutputStream(dst)) {
-                in.transferTo(out);
-            }
+        dst.getParentFile().mkdirs();
+        try (InputStream in = c.getAssets().open("engine/boot-splash.png");
+             OutputStream out = new java.io.FileOutputStream(dst)) {
+            copy(in, out);
+        }
         } catch (Exception e) {
             return "could not write boot splash: " + e.getMessage();
         }
@@ -333,13 +336,21 @@ final class Inferno {
         f.delete();
     }
 
+    private static void copy(InputStream in, OutputStream out) throws java.io.IOException {
+        byte[] buf = new byte[1 << 16];
+        int n;
+        while ((n = in.read(buf)) > 0) {
+            out.write(buf, 0, n);
+        }
+    }
+
     private static void copyAssets(Context c, String path, File dst) throws java.io.IOException {
         String[] kids = c.getAssets().list(path);
         if (kids == null || kids.length == 0) {
             dst.getParentFile().mkdirs();
             try (InputStream in = c.getAssets().open(path);
                  OutputStream out = new java.io.FileOutputStream(dst)) {
-                in.transferTo(out);
+                copy(in, out);
             }
             return;
         }
