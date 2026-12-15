@@ -731,15 +731,12 @@ public final class SetupActivity extends Activity {
 
     /** S24U: let the user pick an Inferno .tar.zst archive from storage via SAF. */
     private void pickInfernoArchive() {
+        // Use ACTION_OPEN_DOCUMENT with no type filter and no CATEGORY_OPENABLE:
+        // CATEGORY_OPENABLE greys out files without a registered MIME type handler,
+        // and .tar.zst is not in Android's MIME type database.
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.setType("*/*");
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        // Suggest common archive extensions
-        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
-            "application/x-zstd", "application/x-tar", "application/gzip",
-            "application/octet-stream", "application/zip"
-        });
         startActivityForResult(pick, 44);
     }
 
